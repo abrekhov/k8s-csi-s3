@@ -1,6 +1,7 @@
 package mounter
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math"
@@ -67,6 +68,26 @@ func fuseMount(path string, command string, args []string, envs []string) error 
 	if err != nil {
 		return fmt.Errorf("Error fuseMount command: %s\nargs: %s\noutput: %s", command, args, out)
 	}
+
+	return waitForMount(path, 10*time.Second)
+}
+
+func fuseMountForeground(path string, command string, args []string, envs []string) error {
+	cmd := exec.Command(command, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	cmd.Env = append(cmd.Environ(), envs...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	glog.V(3).Infof("Mounting fuse (foreground) with command: %s and args: %s", command, args)
+
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("Error starting foreground fuseMount command: %s\nargs: %s\nerror: %v", command, args, err)
+	}
+	go func() {
+		err := cmd.Wait()
+		glog.Errorf("Foreground fuse process for %s exited: %v, output: %s", path, err, out.String())
+	}()
 
 	return waitForMount(path, 10*time.Second)
 }

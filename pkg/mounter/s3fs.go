@@ -39,12 +39,18 @@ func (s3fs *s3fsMounter) Mount(target, volumeID string) error {
 		"-o", fmt.Sprintf("url=%s", s3fs.url),
 		"-o", "allow_other",
 		"-o", "mp_umask=000",
+		"-f",
 	}
 	if s3fs.region != "" {
 		args = append(args, "-o", fmt.Sprintf("endpoint=%s", s3fs.region))
 	}
-	args = append(args, s3fs.meta.MountOptions...)
-	return fuseMount(target, s3fsCmd, args, nil)
+	for _, opt := range s3fs.meta.MountOptions {
+		if opt == "--no-systemd" {
+			continue
+		}
+		args = append(args, opt)
+	}
+	return fuseMountForeground(target, s3fsCmd, args, nil)
 }
 
 func writes3fsPass(pwFileContent string) error {

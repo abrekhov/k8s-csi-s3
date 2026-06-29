@@ -18,11 +18,13 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
+	"syscall"
 
 	"github.com/golang/glog"
 	"github.com/yandex-cloud/k8s-csi-s3/pkg/mounter"
@@ -263,6 +265,12 @@ func checkMount(targetPath string) (bool, error) {
 		if os.IsNotExist(err) {
 			if err = os.MkdirAll(targetPath, 0750); err != nil {
 				return false, err
+			}
+			notMnt = true
+		} else if errors.Is(err, syscall.ENOTCONN) {
+			glog.Warningf("stale FUSE mount at %s (transport endpoint is not connected), forcing lazy unmount so it can be remounted", targetPath)
+			if uerr := syscall.Unmount(targetPath, syscall.MNT_DETACH); uerr != nil {
+				return false, fmt.Errorf("failed to lazily unmount stale mountpoint %s: %v", targetPath, uerr)
 			}
 			notMnt = true
 		} else {
